@@ -92,8 +92,14 @@ class DolbyEffectService : Service() {
         if (oldDevice != null) {
             if (isDeviceStateMemoryEnabled) {
                 val oldKey = deviceStateManager.deviceKey(oldDevice)
-                Log.d(TAG, "Saving snapshot for previous device: $oldKey")
-                deviceStateManager.saveSnapshot(oldKey, repository)
+                val newKey = newDevice?.let { deviceStateManager.deviceKey(it) }
+                // Boot-time "device added" churn can report the same routed device as old
+                // and new; saving then only re-persists the state just restored, which
+                // keeps a bad value alive across reboots. Only save on a real switch.
+                if (oldKey != newKey) {
+                    Log.d(TAG, "Saving snapshot for previous device: $oldKey")
+                    deviceStateManager.saveSnapshot(oldKey, repository)
+                }
             }
         }
 

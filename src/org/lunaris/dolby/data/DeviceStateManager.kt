@@ -58,7 +58,6 @@ class DeviceStateManager(private val context: Context) {
 
         editor.putInt(KEY_VERSION, SNAPSHOT_VERSION)
 
-        editor.putBoolean(KEY_DOLBY_ENABLED, repository.getDolbyEnabled())
         editor.putInt(KEY_PROFILE, profile)
 
         editor.putInt(KEY_IEQ, repository.getIeqPreset(profile))
@@ -95,6 +94,28 @@ class DeviceStateManager(private val context: Context) {
             "Snapshot saved for device=$deviceKey profile=$profile bands=${gains.size} v=$SNAPSHOT_VERSION")
     }
 
+    /**
+     * Master switch memory, per device. Only an explicit set stores it: a snapshot taken
+     * during a device switch samples whatever the effect is doing at that moment, which is
+     * how a master OFF on one device used to be replayed as a master OFF on the next.
+     */
+    fun setDeviceEnabled(deviceKey: String, enabled: Boolean) {
+        getDevicePrefs(deviceKey).edit()
+                .putBoolean(KEY_DOLBY_ENABLED, enabled)
+                .apply()
+        DolbyConstants.dlog(TAG, "Device master saved for device=$deviceKey enabled=$enabled")
+    }
+
+    fun getDeviceEnabled(deviceKey: String): Boolean? {
+        val prefs = getDevicePrefs(deviceKey)
+        if (!prefs.contains(KEY_DOLBY_ENABLED)) {
+            return null
+        }
+        return prefs.getBoolean(KEY_DOLBY_ENABLED, true).also {
+            DolbyConstants.dlog(TAG, "Device master for device=$deviceKey enabled=$it")
+        }
+    }
+
     fun restoreSnapshot(deviceKey: String, repository: DolbyRepository): Boolean {
         val prefs = getDevicePrefs(deviceKey)
 
@@ -115,7 +136,7 @@ class DeviceStateManager(private val context: Context) {
             val enabled = prefs.getBoolean(KEY_DOLBY_ENABLED, true)
             val profile = prefs.getInt(KEY_PROFILE, 0)
 
-            repository.setDolbyEnabled(enabled)
+            repository.applyDeviceEnabled(enabled)
             repository.setCurrentProfile(profile)
 
             repository.setIeqPreset(profile, prefs.getInt(KEY_IEQ, 0))
@@ -199,7 +220,7 @@ class DeviceStateManager(private val context: Context) {
     companion object {
         private const val TAG = "DeviceStateManager"
 
-        const val SNAPSHOT_VERSION = 1
+        const val SNAPSHOT_VERSION = 2
 
         private const val KEY_VERSION = "snapshot_version"
         private const val KEY_DOLBY_ENABLED = "enabled"

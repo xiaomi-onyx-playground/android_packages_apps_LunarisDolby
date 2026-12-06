@@ -127,11 +127,24 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     fun applySavedState() {
     checkEffect()
-        val enabled = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+        val enabled = deviceEnabledForActiveDevice()
+                ?: defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
         dolbyEffect.dsOn = enabled
         if (enabled) {
             restoreSavedProfileIfNeeded()
         }
+    }
+
+    /**
+     * Master of the device the audio is routed to, while the per-device memory is on
+     * (the same pref the service gates its snapshots with). null = use the global pref.
+     */
+    private fun deviceEnabledForActiveDevice(): Boolean? {
+        if (!defaultPrefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)) {
+            return null
+        }
+        val device = getCurrentOutputDevice() ?: return null
+        return deviceStateManager.getDeviceEnabled(deviceStateManager.deviceKey(device))
     }
 
     fun getCurrentOutputDevice(): AudioDeviceInfo? {
@@ -185,6 +198,12 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     }
 
     fun setDolbyEnabled(enabled: Boolean) {
+        applyDeviceEnabled(enabled)
+        saveDeviceEnabled(enabled)
+    }
+
+    /** Applies the master to the effect and the global pref, leaving the per-device memory alone. */
+    fun applyDeviceEnabled(enabled: Boolean) {
         if (isReleased) return
         
         try {
@@ -194,6 +213,12 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
         }
+    }
+
+    /** Remembers the master switch for the device the audio is routed to. */
+    private fun saveDeviceEnabled(enabled: Boolean) {
+        val device = getCurrentOutputDevice() ?: return
+        deviceStateManager.setDeviceEnabled(deviceStateManager.deviceKey(device), enabled)
     }
 
     fun getCurrentProfile(): Int {
